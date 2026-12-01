@@ -1,6 +1,7 @@
-import type { Animal } from '../sim/animal';
+import type { Animal, Traits } from '../sim/animal';
 import { SEASON_NAMES, winters, type Climate } from '../sim/climate';
 import { GENES, GENE_LABELS, type Gene } from '../sim/genes';
+import { SCENARIOS, SCENARIO_LIST, type ScenarioId } from '../sim/scenarios';
 import { SPECIES_LIST, SPECIES_NAMES, type Species } from '../sim/species';
 import type { WorldSettings } from '../sim/world';
 import { LineChart, timeLabel } from './chart';
@@ -20,7 +21,18 @@ export interface AppControls {
   readonly tick: number;
   readonly history: History;
   readonly climate: Climate;
+  readonly scenario: ScenarioId;
+  setScenario(id: ScenarioId): void;
+  /** Acontecimentos do cenário que já ocorreram. */
+  events(): readonly { tick: number; message: string }[];
+  /** Genes médios dos coelhos de cada lado do muro (só no cenário Dois mundos). */
+  sides(): { left: SideStats; right: SideStats } | null;
   stats(): PanelStats;
+}
+
+export interface SideStats {
+  count: number;
+  traits: Traits | null;
 }
 
 export interface PanelStats {
@@ -41,6 +53,7 @@ const COLORS = {
   deer: 'var(--deer)',
   wolf: 'var(--wolf)',
   plants: 'var(--accent)',
+  shrubs: 'var(--shrub)',
 };
 
 /** Quantos animais cada botão "+" solta no mapa. */
@@ -77,6 +90,7 @@ export class Panel {
       deer: css.getPropertyValue('--deer').trim(),
       wolf: css.getPropertyValue('--wolf').trim(),
       plants: css.getPropertyValue('--accent').trim(),
+      shrubs: css.getPropertyValue('--shrub').trim(),
     };
     this.popChart = new LineChart(this.$('#chart-pop') as HTMLCanvasElement);
     this.geneChart = new LineChart(this.$('#chart-gene') as HTMLCanvasElement);
@@ -105,6 +119,11 @@ export class Panel {
     this.$('#btn-new').addEventListener('click', () => {
       app.newWorld();
       this.syncSeed();
+    });
+    const scenario = this.$('#scenario') as HTMLSelectElement;
+    scenario.addEventListener('change', () => {
+      app.setScenario(scenario.value as ScenarioId);
+      this.syncScenario();
     });
     this.$('#seed-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -146,6 +165,31 @@ export class Panel {
 
     this.syncPause();
     this.syncSpeed();
+    this.syncScenario();
+  }
+
+  /** Mostra a descrição do cenário e a comparação dos lados quando faz sentido. */
+  private syncScenario(): void {
+    const s = SCENARIOS[this.app.scenario];
+    (this.$('#scenario') as HTMLSelectElement).value = s.id;
+    this.$('#scenario-desc').textContent = s.description;
+    this.$('#sides-card').hidden = s.id !== 'muralha';
+  }
+
+  /** Copia os parâmetros atuais para os controles (ex.: depois de trocar de cenário). */
+  syncSettings(): void {
+    const s = this.app.settings;
+    const setRange = (sel: string, v: number) => {
+      const input = this.$(sel) as HTMLInputElement;
+      input.value = String(v);
+      input.dispatchEvent(new Event('input'));
+    };
+    setRange('#p-growth', s.plants.growthRate);
+    setRange('#p-rate', s.mutation.rate);
+    setRange('#p-strength', s.mutation.strength);
+    (this.$('#p-seasons') as HTMLInputElement).checked = s.seasons;
+    (this.$('#p-thirst') as HTMLInputElement).checked = s.thirst;
+    (this.$('#p-migration') as HTMLInputElement).checked = s.migration;
   }
 
   private bindRange(sel: string, apply: (v: number) => void): void {
@@ -187,7 +231,29 @@ export class Panel {
     this.$('#s-gen').textContent = SPECIES_LIST.map((sp) => s.generations[sp]).join(' / ');
     this.$('#s-eaten').textContent = String(s.eaten);
     this.$('#s-thirst').textContent = String(s.thirst);
+    this.updateEvents();
+    this.updateSides();
     this.updateInspector();
+  }
+
+  private updateEvents(): void {
+    const events = this.app.events();
+    const box = this.$('#scenario-events');
+    box.hidden = events.length === 0;
+    box.innerHTML = events
+      .slice(-3)
+      .map((e) => `<li><strong>${timeLabel(e.tick)}</strong> ${e.message}</li>`)
+      .join('');
+  }
+
+  private updateSides(): void {
+    const sides = this.app.sides();
+    if (!sides) return;
+    const cell = (s: SideStats, g: (typeof GENES)[number]) => (s.traits ? formatGene(g, s.traits[g]) : '—');
+    this.$('#sides').innerHTML = `
+      <tr><th></th><th>Esquerda<br><small>sem raposas</small></th><th>Direita<br><small>com raposas</small></th></tr>
+      <tr><td>Coelhos</td><td>${sides.left.count}</td><td>${sides.right.count}</td></tr>
+      ${GENES.map((g) => `<tr><td>${GENE_LABELS[g]}</td><td>${cell(sides.left, g)}</td><td>${cell(sides.right, g)}</td></tr>`).join('')}`;
   }
 
   private updateInspector(): void {
@@ -229,6 +295,13 @@ export class Panel {
           label: 'Vegetação',
           color: c.plants,
           values: samples.map((s) => s.plants),
+          rightAxis: true,
+          dashed: true,
+        },
+        {
+          label: 'Arbustos',
+          color: c.shrubs,
+          values: samples.map((s) => s.shrubs),
           rightAxis: true,
           dashed: true,
         },
@@ -277,6 +350,22 @@ function stateLabel(a: Animal): string {
 function template(app: AppControls): string {
   const { settings } = app;
   return `
+  <section class="card scenario">
+    <div class="row between">
+      <h2>Cenário</h2>
+      <select id="scenario" aria-label="Cenário">
+        ${SCENARIO_LIST.map((s) => `<option value="${s.id}">${s.name}</option>`).join('')}
+      </select>
+    </div>
+    <p class="hint" id="scenario-desc"></p>
+    <ul class="events" id="scenario-events" hidden></ul>
+  </section>
+
+  <section class="card" id="sides-card" hidden>
+    <h2>Coelhos de cada lado do muro</h2>
+    <table class="sides" id="sides"></table>
+  </section>
+
   <section class="card">
     <div class="row">
       <button id="btn-pause" class="btn primary"></button>
@@ -309,7 +398,8 @@ function template(app: AppControls): string {
     <canvas id="chart-pop" class="chart"></canvas>
     <div class="legend">
       ${SPECIES_LIST.map((sp) => `<span><i style="background:${COLORS[sp]}"></i>${SPECIES_NAMES[sp].many}</span>`).join('')}
-      <span><i class="dashed" style="border-color:${COLORS.plants}"></i>Vegetação (eixo direito)</span>
+      <span><i class="dashed" style="border-color:${COLORS.plants}"></i>Capim (eixo direito)</span>
+      <span><i class="dashed" style="border-color:${COLORS.shrubs}"></i>Arbustos (eixo direito)</span>
       <span><i class="band"></i>Inverno</span>
     </div>
   </section>

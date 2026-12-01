@@ -72,6 +72,12 @@ function nearestLand(terrain: Terrain, x: number, y: number): [number, number] |
   return null;
 }
 
+export interface WorldEvent {
+  tick: number;
+  message: string;
+  run: (world: World) => void;
+}
+
 export interface PopulationStats {
   count: number;
   /** Média de cada gene na população viva. */
@@ -99,6 +105,12 @@ export class World {
   /** Mapas sem lagos desligam a sede (ninguém teria onde beber). */
   private hasWater: boolean;
   private births: Animal[] = [];
+  /** Onde cada espécie pode surgir (nascer no mapa ou migrar); sem regra, em qualquer grama. */
+  readonly habitat: Partial<Record<Species, (x: number, y: number) => boolean>> = {};
+  /** Acontecimentos agendados (cenários), em ordem de tick. */
+  private events: WorldEvent[] = [];
+  /** Acontecimentos que já ocorreram, para o painel mostrar. */
+  readonly log: { tick: number; message: string }[] = [];
   /** Espécies que já tiveram algum animal neste mundo. */
   private readonly native = new Set<Species>();
 
@@ -118,11 +130,11 @@ export class World {
   }
 
   /** Cria um animal numa célula de grama aleatória. */
-  spawnRandom(species: Species, base?: Traits): Animal | null {
-    for (let tries = 0; tries < 200; tries++) {
+  spawnRandom(species: Species, base?: Traits, where = this.habitat[species]): Animal | null {
+    for (let tries = 0; tries < 400; tries++) {
       const x = this.rng.int(0, this.terrain.cols - 1);
       const y = this.rng.int(0, this.terrain.rows - 1);
-      if (this.terrain.tileAt(x, y) !== Tile.Grass) continue;
+      if (this.terrain.tileAt(x, y) !== Tile.Grass || (where && !where(x, y))) continue;
       const cfg = SPECIES[species];
       const traits = founderTraits(species, this.rng, base);
       const animal = new Animal(species, x + 0.5, y + 0.5, traits, 0, 1, this.rng);
@@ -157,7 +169,18 @@ export class World {
     if (this.tick % 30 === 0) this.animals = this.animals.filter((a) => a.alive);
     if (this.tick % 300 === 0) this.rememberTraits();
     if (this.settings.migration && this.tick > 0 && this.tick % MIGRATION_INTERVAL === 0) this.migrate();
+    while (this.events.length > 0 && this.events[0].tick <= this.tick) {
+      const e = this.events.shift()!;
+      e.run(this);
+      if (e.message) this.log.push({ tick: this.tick, message: e.message });
+    }
     this.tick++;
+  }
+
+  /** Agenda um acontecimento (ex.: soltar lobos) para um tick futuro. */
+  schedule(event: WorldEvent): void {
+    this.events.push(event);
+    this.events.sort((a, b) => a.tick - b.tick);
   }
 
   private rememberTraits(): void {

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "sim": "vite-node scripts/headless.ts --",
-    "balance": "vite-node scripts/balance.ts --"
+    "balance": "vite-node scripts/balance.ts --",
+    "scenarios": "vite-node scripts/scenario-check.ts"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

@@ -122,6 +122,17 @@ export class Plants {
     return eaten;
   }
 
+  /** Folhagem dos arbustos como fração da capacidade total (0–1). */
+  shrubCover(): number {
+    let sum = 0;
+    let cap = 0;
+    for (let i = 0; i < this.shrubs.length; i++) {
+      sum += this.shrubs[i];
+      cap += this.shrubCapacity[i];
+    }
+    return cap > 0 ? sum / cap : 0;
+  }
+
   total(): number {
     let sum = 0;
     for (let i = 0; i < this.biomass.length; i++) sum += this.biomass[i];

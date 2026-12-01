@@ -1,12 +1,13 @@
 import './style.css';
-import { INITIAL_POPULATION, WORLD_SIZE } from './config';
+import { WORLD_SIZE } from './config';
 import { Renderer } from './render/renderer';
 import type { Animal } from './sim/animal';
 import type { Gene } from './sim/genes';
 import { randomSeed } from './sim/random';
 import { SPECIES_LIST, type Species } from './sim/species';
 import { Tile } from './sim/terrain';
-import { World, defaultSettings, type WorldSettings } from './sim/world';
+import { SCENARIOS, createWorld, isScenarioId, meanTraits, scenarioSettings, type ScenarioId } from './sim/scenarios';
+import type { World, WorldSettings } from './sim/world';
 import { History } from './ui/history';
 import { Panel, type AppControls, type PanelStats } from './ui/panel';
 import { TOOL_TILE, Toolbar, type ToolState } from './ui/toolbar';
@@ -18,7 +19,8 @@ const TICKS_PER_SECOND = 30;
 const FRAME_BUDGET_MS = 28;
 
 class App implements AppControls {
-  readonly settings: WorldSettings = defaultSettings();
+  scenario: ScenarioId = scenarioFromUrl();
+  readonly settings: WorldSettings = scenarioSettings(SCENARIOS[this.scenario]);
   world!: World;
   renderer!: Renderer;
   history!: History;
@@ -100,7 +102,7 @@ class App implements AppControls {
 
   newWorld(seed: number = randomSeed()): void {
     this.seed = seed;
-    this.world = new World({ cols: COLS, rows: ROWS, seed, ...INITIAL_POPULATION }, this.settings);
+    this.world = createWorld(SCENARIOS[this.scenario], { cols: COLS, rows: ROWS, seed }, this.settings);
     this.renderer = new Renderer(this.canvas, this.world, CELL);
     this.history = new History();
     this.selected = null;
@@ -108,8 +110,36 @@ class App implements AppControls {
     this.history.record(this.world, this.grassCells);
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
+    url.searchParams.set('cenario', this.scenario);
     history.replaceState(null, '', url);
     this.refreshPanel();
+  }
+
+  /** Troca de cenário: parâmetros voltam ao padrão do cenário e o mundo recomeça com a mesma semente. */
+  setScenario(id: ScenarioId): void {
+    this.scenario = id;
+    const fresh = scenarioSettings(SCENARIOS[id]);
+    Object.assign(this.settings.plants, fresh.plants);
+    Object.assign(this.settings.mutation, fresh.mutation);
+    this.settings.seasons = fresh.seasons;
+    this.settings.thirst = fresh.thirst;
+    this.settings.migration = fresh.migration;
+    this.panel?.syncSettings();
+    this.newWorld(this.seed);
+  }
+
+  events() {
+    return this.world.log;
+  }
+
+  sides() {
+    if (this.scenario !== 'muralha') return null;
+    const mid = COLS / 2;
+    const side = (left: boolean) => {
+      const r = this.world.animals.filter((a) => a.alive && a.species === 'rabbit' && a.x < mid === left);
+      return { count: r.length, traits: r.length > 0 ? meanTraits(r) : null };
+    };
+    return { left: side(true), right: side(false) };
   }
 
   private refreshPanel(): void {
@@ -187,6 +217,11 @@ class App implements AppControls {
     if (this.frameCount % 20 === 0) this.panel?.drawCharts();
     requestAnimationFrame(this.frame);
   };
+}
+
+function scenarioFromUrl(): ScenarioId {
+  const id = new URLSearchParams(location.search).get('cenario');
+  return isScenarioId(id) ? id : 'padrao';
 }
 
 function seedFromUrl(): number | undefined {

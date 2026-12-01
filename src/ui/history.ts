@@ -8,6 +8,8 @@ export interface Sample {
   counts: Record<Species, number>;
   /** Fração das células de grama cobertas de vegetação (0–1). */
   plants: number;
+  /** Folhagem dos arbustos, como fração do máximo que o mapa comporta (0–1). */
+  shrubs: number;
   /** Média dos genes de cada espécie (`null` se ela estava extinta). */
   traits: Record<Species, Traits | null>;
 }
@@ -41,6 +43,7 @@ export class History {
       tick: world.tick,
       counts,
       plants: grassCells > 0 ? world.plants.total() / grassCells : 0,
+      shrubs: world.plants.shrubCover(),
       traits,
     });
     if (this.samples.length > this.maxSamples) {
