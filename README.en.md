@@ -23,7 +23,7 @@ The brush below the map lets you paint rivers and lakes, plant grass or raise wa
 | **Full ecosystem** | All species together. |
 | **Wolf reintroduction** | Inspired by [Yellowstone](https://en.wikipedia.org/wiki/History_of_wolves_in_Yellowstone), where wolves returned in 1995. Without wolves, deer multiply and strip the shrubs; at the start of year 3, eight wolves are released. In many worlds the deer drop and the shrubs recover (a trophic cascade); in others the wolves prefer rabbits and the deer barely change. |
 | **Predator-free island** | Only rabbits and deer. Vision shrinks over the generations; speed does not, because running also gets you to the grass first. |
-| **Two worlds** | A wall splits the map and foxes live only on the right. On the left, rabbits become small, fast and short-sighted; on the right, larger and far-sighted. The panel compares both sides. |
+| **Two worlds** | A wall splits the map and foxes live only on the right. On the left, rabbits tend to become small, fast and short-sighted; on the right, larger and far-sighted. The difference usually becomes clear from year 4, but it fluctuates: at times the two sides look alike. The right side sometimes runs low on rabbits, and migrants arrive there so it never empties. The panel compares both sides. |
 
 These descriptions are not guesses: `npm run scenarios` runs each scenario on several seeds and measures whether the effect shows up.
 

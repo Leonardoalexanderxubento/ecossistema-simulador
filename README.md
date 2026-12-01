@@ -23,7 +23,7 @@ Com o pincel embaixo do mapa dá para desenhar rios e lagos, plantar capim ou le
 | **Ecossistema completo** | Todas as espécies juntas. |
 | **Reintrodução de lobos** | Inspirado em [Yellowstone](https://en.wikipedia.org/wiki/History_of_wolves_in_Yellowstone), onde os lobos voltaram em 1995. Sem lobos, os cervos se multiplicam e devoram os arbustos; no início do ano 3, oito lobos são soltos. Em muitos mundos os cervos caem e os arbustos voltam (efeito cascata); em outros, os lobos preferem os coelhos e quase nada muda para os cervos. |
 | **Ilha sem predadores** | Só coelhos e cervos. A visão encolhe ao longo das gerações; a velocidade não, porque correr também serve para chegar antes ao capim. |
-| **Dois mundos** | Um muro divide o mapa e as raposas vivem só do lado direito. À esquerda os coelhos ficam pequenos, rápidos e de visão curta; à direita, maiores e de visão longa. O painel compara os dois lados. |
+| **Dois mundos** | Um muro divide o mapa e as raposas vivem só do lado direito. À esquerda os coelhos costumam ficar pequenos, rápidos e de visão curta; à direita, maiores e de visão longa. A diferença costuma ficar clara a partir do ano 4, mas oscila: há momentos em que os lados se parecem. O lado direito às vezes fica com poucos coelhos, e migrantes chegam por ali para ele não esvaziar. O painel compara os dois lados. |
 
 As descrições não são suposições: o script `npm run scenarios` roda cada cenário em várias sementes e mede se o efeito aparece.
 
