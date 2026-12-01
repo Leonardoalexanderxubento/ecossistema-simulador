@@ -48,6 +48,30 @@ function perSpecies<T>(make: () => T): Record<Species, T> {
   return Object.fromEntries(SPECIES_LIST.map((sp) => [sp, make()])) as Record<Species, T>;
 }
 
+/** Fertilidade mínima do capim desenhado com o pincel. */
+const PAINTED_FERTILITY = 0.55;
+
+/** A célula de terra firme mais próxima, procurando em anéis crescentes. */
+function nearestLand(terrain: Terrain, x: number, y: number): [number, number] | null {
+  for (let r = 1; r < 40; r++) {
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (!terrain.walkable(x + dx, y + dy)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) {
+          bestD = d;
+          best = [x + dx, y + dy];
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 export interface PopulationStats {
   count: number;
   /** Média de cada gene na população viva. */
@@ -73,7 +97,7 @@ export class World {
   /** Clima do tick atual. */
   climate: Climate;
   /** Mapas sem lagos desligam a sede (ninguém teria onde beber). */
-  private readonly hasWater: boolean;
+  private hasWater: boolean;
   private births: Animal[] = [];
   /** Espécies que já tiveram algum animal neste mundo. */
   private readonly native = new Set<Species>();
@@ -84,7 +108,7 @@ export class World {
     this.plants = new Plants(this.terrain, this.rng);
     this.settings = settings;
     this.climate = climateAt(0, settings.seasons);
-    this.hasWater = this.terrain.shore.some((s) => s === 1);
+    this.hasWater = this.terrain.hasShore();
     this.index = perSpecies(() => new SpatialHash(options.cols, options.rows));
 
     for (let i = 0; i < options.rabbits; i++) this.spawnRandom('rabbit');
@@ -176,6 +200,75 @@ export class World {
     }
     if (a.energy <= 0) this.kill(a, 'starved');
     else if (a.age > cfg.maxAge) this.kill(a, 'old');
+  }
+
+  /**
+   * Pincel: redesenha o terreno num círculo. Água e muros apagam a
+   * vegetação e empurram os animais para a terra firme mais próxima;
+   * capim novo ganha um solo minimamente fértil. As margens (onde se bebe)
+   * são recalculadas no fim. Devolve quantas células mudaram.
+   */
+  paint(cx: number, cy: number, radius: number, tile: Tile): number {
+    return this.paintLine(cx, cy, cx, cy, radius, tile);
+  }
+
+  /**
+   * Pincelada de (x0, y0) até (x1, y1): carimba o pincel em passos curtos
+   * para não deixar buracos (um muro com falha deixaria os animais passarem).
+   */
+  paintLine(x0: number, y0: number, x1: number, y1: number, radius: number, tile: Tile): number {
+    const r = Math.max(0.5, radius);
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(0.5, r * 0.5)));
+    let changed = 0;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      changed += this.stamp(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, tile);
+    }
+    if (changed === 0) return 0;
+    this.terrain.mapShores();
+    this.hasWater = this.terrain.hasShore();
+    if (tile === Tile.Water || tile === Tile.Wall) {
+      this.evacuate((x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0) / 2 + r + 1);
+    }
+    return changed;
+  }
+
+  private stamp(cx: number, cy: number, r: number, tile: Tile): number {
+    const { terrain, plants } = this;
+    let changed = 0;
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+        if (!terrain.inBounds(x, y) || (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > r * r + 0.5) continue;
+        const i = terrain.index(x, y);
+        if (terrain.tiles[i] === tile) continue;
+        terrain.tiles[i] = tile;
+        if (tile === Tile.Grass) {
+          terrain.fertility[i] = Math.max(terrain.fertility[i], PAINTED_FERTILITY);
+          terrain.height[i] = Math.max(terrain.height[i], 0.45);
+        } else if (tile === Tile.Water) {
+          terrain.height[i] = Math.min(terrain.height[i], 0.33);
+        }
+        plants.resetCell(i);
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  /** Tira de dentro da água ou do muro os animais que estavam na área pintada. */
+  private evacuate(cx: number, cy: number, r: number): void {
+    const { terrain } = this;
+    for (const a of this.animals) {
+      if (!a.alive || (a.x - cx) ** 2 + (a.y - cy) ** 2 > r * r) continue;
+      if (terrain.walkable(a.cellX, a.cellY)) continue;
+      const spot = nearestLand(terrain, a.cellX, a.cellY);
+      if (spot) {
+        a.x = spot[0] + 0.5;
+        a.y = spot[1] + 0.5;
+      } else {
+        this.kill(a, 'starved');
+      }
+    }
   }
 
   kill(a: Animal, cause: DeathCause): void {

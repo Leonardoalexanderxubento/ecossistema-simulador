@@ -137,11 +137,13 @@ export class Renderer {
   private readonly grid: HTMLCanvasElement;
   private readonly gridCtx: CanvasRenderingContext2D;
   private readonly image: ImageData;
-  private readonly baseColors: Uint8ClampedArray;
+  private baseColors: Uint8ClampedArray;
   /** Gene usado para colorir os animais; `null` usa a cor da espécie. */
   colorBy: Gene | null = 'speed';
   /** Animal destacado (inspetor). */
   selected: Animal | null = null;
+  /** Contorno do pincel sob o mouse, em células; `null` esconde. */
+  brush: { x: number; y: number; r: number } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -161,7 +163,12 @@ export class Renderer {
     this.baseColors = this.computeBaseColors();
   }
 
-  /** Cor de cada célula sem plantas — calculada uma vez só. */
+  /** Recalcula as cores do terreno depois de uma pincelada. */
+  refreshTerrain(): void {
+    this.baseColors = this.computeBaseColors();
+  }
+
+  /** Cor de cada célula sem plantas (só muda quando o terreno é redesenhado). */
   private computeBaseColors(): Uint8ClampedArray {
     const { tiles, height, fertility } = this.world.terrain;
     const colors = new Uint8ClampedArray(tiles.length * 3);
@@ -173,6 +180,12 @@ export class Renderer {
         r = 38 - depth * 18;
         g = 92 - depth * 40;
         b = 140 - depth * 40;
+      } else if (tiles[i] === Tile.Wall) {
+        // Pedra: um leve xadrez para parecer muro de blocos.
+        const checker = (i + Math.floor(i / this.world.terrain.cols)) % 2;
+        r = 88 + checker * 10;
+        g = 86 + checker * 10;
+        b = 92 + checker * 10;
       } else if (tiles[i] === Tile.Sand) {
         r = 196;
         g = 182;
@@ -199,6 +212,21 @@ export class Renderer {
     this.drawCouples();
     this.drawAnimals();
     this.drawSelection();
+    this.drawBrush();
+  }
+
+  private drawBrush(): void {
+    const b = this.brush;
+    if (!b) return;
+    const ctx = this.ctx;
+    const s = this.cellSize;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(b.x * s, b.y * s, Math.max(0.5, b.r) * s, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Anel em volta do animal selecionado e um círculo mostrando o alcance da visão. */
@@ -295,7 +323,7 @@ export class Renderer {
       let r = base[i * 3];
       let g = base[i * 3 + 1];
       let b = base[i * 3 + 2];
-      if (frost > 0 && tiles[i] !== Tile.Water) {
+      if (frost > 0 && (tiles[i] === Tile.Grass || tiles[i] === Tile.Sand)) {
         r += (215 - r) * frost;
         g += (222 - g) * frost;
         b += (228 - b) * frost;

@@ -50,10 +50,19 @@ export class Plants {
     for (let i = 0; i < this.biomass.length; i++) {
       if (terrain.tiles[i] !== Tile.Grass) continue;
       if (rng.chance(initialCover * terrain.fertility[i])) this.biomass[i] = rng.range(0.3, 1);
-      const cap = Math.min(1, Math.max(0, (terrain.fertility[i] - 0.55) * 2.5));
+      const cap = shrubCapacityFor(terrain.fertility[i]);
       this.shrubCapacity[i] = cap;
       this.shrubs[i] = cap * rng.range(0.5, 1);
     }
+  }
+
+  /** Atualiza a vegetação de uma célula cujo terreno foi redesenhado. */
+  resetCell(i: number): void {
+    const grass = this.terrain.tiles[i] === Tile.Grass;
+    this.shrubCapacity[i] = grass ? shrubCapacityFor(this.terrain.fertility[i]) : 0;
+    this.shrubs[i] = Math.min(this.shrubs[i], this.shrubCapacity[i]);
+    // Capim novo começa como broto; fora da grama, nada cresce.
+    this.biomass[i] = grass ? Math.max(this.biomass[i], 0.05) : 0;
   }
 
   /** Avança um tick; `season` multiplica o crescimento (estações do ano). */
@@ -118,6 +127,11 @@ export class Plants {
     for (let i = 0; i < this.biomass.length; i++) sum += this.biomass[i];
     return sum;
   }
+}
+
+/** Arbustos só crescem em solo bem fértil. */
+function shrubCapacityFor(fertility: number): number {
+  return Math.min(1, Math.max(0, (fertility - 0.55) * 2.5));
 }
 
 function neighborBiomass(b: Float32Array, cols: number, rows: number, x: number, y: number): number {

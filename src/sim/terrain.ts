@@ -5,6 +5,8 @@ export const enum Tile {
   Water = 0,
   Sand = 1,
   Grass = 2,
+  /** Muro desenhado pelo usuário: ninguém passa. */
+  Wall = 3,
 }
 
 /**
@@ -56,8 +58,13 @@ export class Terrain {
     }
 
     this.shore = new Uint8Array(n);
-    this.nearestShore = new Int32Array(n).fill(-1);
+    this.nearestShore = new Int32Array(n);
     this.mapShores();
+  }
+
+  /** Verdadeiro se existe alguma margem (algum lugar para beber). */
+  hasShore(): boolean {
+    return this.shore.includes(1);
   }
 
   /**
@@ -65,15 +72,17 @@ export class Terrain {
    * ao mesmo tempo, descobre a margem mais próxima de cada célula.
    * É calculado uma vez; depois cada animal sabe para onde ir beber.
    */
-  private mapShores(): void {
+  mapShores(): void {
     const { cols, rows, tiles } = this;
+    this.shore.fill(0);
+    this.nearestShore.fill(-1);
     const queue = new Int32Array(cols * rows);
     let head = 0;
     let tail = 0;
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const i = y * cols + x;
-        if (tiles[i] === Tile.Water) continue;
+        if (!isLand(tiles[i])) continue;
         const nearWater =
           (x > 0 && tiles[i - 1] === Tile.Water) ||
           (x < cols - 1 && tiles[i + 1] === Tile.Water) ||
@@ -91,7 +100,7 @@ export class Terrain {
       const x = i % cols;
       const y = (i - x) / cols;
       const visit = (j: number) => {
-        if (tiles[j] === Tile.Water || this.nearestShore[j] !== -1) return;
+        if (!isLand(tiles[j]) || this.nearestShore[j] !== -1) return;
         this.nearestShore[j] = this.nearestShore[i];
         queue[tail++] = j;
       };
@@ -116,8 +125,13 @@ export class Terrain {
 
   /** Verdadeiro se um animal pode andar sobre essa célula. */
   walkable(x: number, y: number): boolean {
-    return this.inBounds(x, y) && this.tiles[this.index(x, y)] !== Tile.Water;
+    return this.inBounds(x, y) && isLand(this.tiles[this.index(x, y)]);
   }
+}
+
+/** Terra firme: dá para andar (nem água, nem muro). */
+function isLand(tile: number): boolean {
+  return tile === Tile.Sand || tile === Tile.Grass;
 }
 
 function clamp01(v: number): number {

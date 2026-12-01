@@ -61,7 +61,47 @@ body {
   border-radius: 8px;
   border: 1px solid var(--border);
   image-rendering: pixelated;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#world.painting {
   cursor: crosshair;
+  /* Sem rolagem nem zoom por toque enquanto se pinta. */
+  touch-action: none;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.seg-group {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.seg-group .seg {
+  padding: 6px 12px;
+  color: var(--text);
+}
+
+.brush {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar:not(.painting) .brush {
+  opacity: 0.4;
 }
 
 .panel {

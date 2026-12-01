@@ -9,6 +9,7 @@ import { Tile } from './sim/terrain';
 import { World, defaultSettings, type WorldSettings } from './sim/world';
 import { History } from './ui/history';
 import { Panel, type AppControls, type PanelStats } from './ui/panel';
+import { TOOL_TILE, Toolbar, type ToolState } from './ui/toolbar';
 
 const { cols: COLS, rows: ROWS } = WORLD_SIZE;
 const CELL = 6;
@@ -29,12 +30,64 @@ class App implements AppControls {
   selected: Animal | null = null;
   private grassCells = 0;
   private panel?: Panel;
+  readonly tools: ToolState = { tool: 'inspect', brushSize: 2 };
+  /** Último ponto da pincelada em andamento (em células). */
+  private stroke: { x: number; y: number } | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement, panelRoot: HTMLElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    panelRoot: HTMLElement,
+    toolsRoot: HTMLElement,
+  ) {
     this.newWorld(seedFromUrl());
     this.panel = new Panel(panelRoot, this);
+    new Toolbar(toolsRoot, this.tools, () => canvas.classList.toggle('painting', this.tools.tool !== 'inspect'));
     this.refreshPanel();
-    canvas.addEventListener('click', (e) => this.select(e));
+    this.bindPointer();
+  }
+
+  /** Clique inspeciona; arrastar com uma ferramenta de pincel redesenha o terreno. */
+  private bindPointer(): void {
+    const c = this.canvas;
+    c.addEventListener('pointerdown', (e) => {
+      const p = this.toCell(e);
+      if (this.tools.tool === 'inspect') {
+        this.select(p.x, p.y);
+        return;
+      }
+      c.setPointerCapture(e.pointerId);
+      this.stroke = p;
+      this.paint(p, p);
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = this.toCell(e);
+      this.renderer.brush = this.tools.tool === 'inspect' ? null : { ...p, r: this.tools.brushSize };
+      if (!this.stroke) return;
+      this.paint(this.stroke, p);
+      this.stroke = p;
+    });
+    const end = () => (this.stroke = null);
+    c.addEventListener('pointerup', end);
+    c.addEventListener('pointercancel', end);
+    c.addEventListener('pointerleave', () => (this.renderer.brush = null));
+  }
+
+  private toCell(e: PointerEvent): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: ((e.clientX - rect.left) / rect.width) * COLS, y: ((e.clientY - rect.top) / rect.height) * ROWS };
+  }
+
+  private paint(from: { x: number; y: number }, to: { x: number; y: number }): void {
+    const tool = this.tools.tool;
+    if (tool === 'inspect') return;
+    if (this.world.paintLine(from.x, from.y, to.x, to.y, this.tools.brushSize, TOOL_TILE[tool]) > 0) {
+      this.renderer.refreshTerrain();
+      this.countGrass();
+    }
+  }
+
+  private countGrass(): void {
+    this.grassCells = this.world.terrain.tiles.reduce((n, t) => n + (t === Tile.Grass ? 1 : 0), 0);
   }
 
   get tick(): number {
@@ -51,7 +104,7 @@ class App implements AppControls {
     this.renderer = new Renderer(this.canvas, this.world, CELL);
     this.history = new History();
     this.selected = null;
-    this.grassCells = this.world.terrain.tiles.reduce((n, t) => n + (t === Tile.Grass ? 1 : 0), 0);
+    this.countGrass();
     this.history.record(this.world, this.grassCells);
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
@@ -88,10 +141,7 @@ class App implements AppControls {
   }
 
   /** Seleciona o animal mais próximo do clique. */
-  private select(e: MouseEvent): void {
-    const rect = this.canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * COLS;
-    const y = ((e.clientY - rect.top) / rect.height) * ROWS;
+  private select(x: number, y: number): void {
     let best: Animal | null = null;
     let bestDist = 3 * 3;
     for (const a of this.world.animals) {
@@ -146,7 +196,11 @@ function seedFromUrl(): number | undefined {
   return Number.isFinite(n) ? Math.abs(Math.floor(n)) >>> 0 : undefined;
 }
 
-const app = new App(document.querySelector<HTMLCanvasElement>('#world')!, document.querySelector<HTMLElement>('#panel')!);
+const app = new App(
+  document.querySelector<HTMLCanvasElement>('#world')!,
+  document.querySelector<HTMLElement>('#panel')!,
+  document.querySelector<HTMLElement>('#tools')!,
+);
 requestAnimationFrame(app.frame);
 
 // Em desenvolvimento, expõe a aplicação no console para depurar (`app.world`).
